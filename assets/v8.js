@@ -9,14 +9,14 @@
   const sale = m => m - Math.round(m * OFF / 100);
 
   // ---------- search with suggestions
-  const items = Object.entries(GS.p).map(([s, p]) => ({ s, n: p.n, hi: p.hi, img: p.img, from: Math.min(...p.v.map(v => v[1])), key: (p.n + " " + p.hi + " " + s.replace(/-/g, " ")).toLowerCase() }));
+  const items = Object.entries(GS.p).filter(([s, p]) => !p.x).map(([s, p]) => ({ s, n: p.n, hi: p.hi, img: p.img, soon: p.soon, from: Math.min(...p.v.map(v => v[1])), key: (p.n + " " + p.hi + " " + s.replace(/-/g, " ")).toLowerCase() }));
   const hd = $(".hd8"), form = $(".hd8 .srch"), inp = form && $("input", form), box = form && $(".sugg", form);
   let sel = -1;
   const show = q => {
     if (!box) return; q = q.trim().toLowerCase();
     const hits = q ? items.filter(i => i.key.includes(q) || q.split(/\s+/).every(w => i.key.includes(w))) : items.slice(0, 5);
     sel = -1;
-    box.innerHTML = (hits.length ? hits.slice(0, 6).map(i => `<a role="option" href="${i.s}.html"><img src="${i.img.replace(".webp", "-tile.webp")}" alt=""><span><b>${esc(i.n)}</b><small>${esc(i.hi)} · from ${rs(sale(i.from))}</small></span></a>`).join("") : `<p class="nores">No match — try “cubes”, “shakkar” or “gift”.</p>`) +
+    box.innerHTML = (hits.length ? hits.slice(0, 6).map(i => `<a role="option" href="${i.s}.html"><img src="${i.img}" alt=""><span><b>${esc(i.n)}</b><small>${esc(i.hi)} · ${i.soon ? "coming soon" : "from " + rs(sale(i.from))}</small></span></a>`).join("") : `<p class="nores">No match — try “cubes”, “shakkar” or “gift”.</p>`) +
       (q ? `<a class="all" href="shop.html?q=${encodeURIComponent(q)}">See all results for “${esc(q)}” →</a>` : `<a class="all" href="shop.html">Shop all →</a>`);
     box.hidden = false;
   };
@@ -96,3 +96,10 @@
     setTimeout(() => { const b = $(".hd8 .bag"); if (b && !document.querySelector(".cart.open")) b.click(); }, reduce ? 0 : 520);
   });
 }
+
+(() => { // gallery photos after the first load once the page has settled, or at once on first touch
+  let done = false; const go = () => { if (done) return; done = true; document.querySelectorAll("img[data-src]").forEach(i => { if (i.dataset.srcset) { i.sizes = "(max-width:899px) 92vw, 46vw"; i.srcset = i.dataset.srcset; } i.src = i.dataset.src; i.removeAttribute("data-src"); }); };
+  addEventListener("load", () => setTimeout(go, 1200));
+  document.addEventListener("pointerdown", e => { if (e.target.closest && e.target.closest(".gal")) go(); }, { passive: true });
+  document.addEventListener("focusin", e => { if (e.target.closest && e.target.closest(".gal")) go(); });
+})();

@@ -1,6 +1,6 @@
 {
   // ---- Site settings: fill before going live ----
-  const CONFIG = { email: "hello@gursona.com", whatsapp: "" }; // whatsapp: country code + number, digits only, e.g. "919876543210"
+  const CONFIG = { email: "hello@gursona.com", whatsapp: "918960642355" }; // whatsapp: country code + number, digits only, e.g. "919876543210"
 
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
   document.documentElement.classList.add("js-rv"); // reveals run only when this script runs
@@ -11,7 +11,7 @@
     get(k) { try { const v = localStorage.getItem(k); return v === null ? (mem[k] ?? null) : v; } catch { return mem[k] ?? null; } },
     set(k, v) { mem[k] = v; try { localStorage.setItem(k, v); } catch {} }
   };
-  const GS = window.GS || { p: {}, b: {}, cfg: { free: 499, ship: 69, offer: 10 } };
+  const GS = window.GS || { p: {}, b: {}, cfg: { free: 499, ship: 49, rest: 99, max: 3, offer: 10 } };
   const rs = n => "₹" + Math.round(n).toLocaleString("en-IN");
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
@@ -90,7 +90,11 @@
   // ================================================================ basket
   const CK = "gs-cart-v1";
   let cart = []; try { cart = JSON.parse(store.get(CK) || "[]"); } catch { cart = []; }
-  cart = cart.filter(l => l && (GS.p[l.s] || GS.b[l.b]) && l.q > 0);
+  cart = cart.filter(l => l && l.q > 0 && (GS.b[l.b] || (GS.p[l.s] && !GS.p[l.s].soon && !GS.p[l.s].x && (!l.v || GS.p[l.s].v.some(x => x[0] === l.v)))));
+  const ZK = "gs-zone"; let zone = store.get(ZK) === "rest" ? "rest" : "ncr";
+  const pinZone = p => /^\d{6}$/.test(p) ? (/^(110|121|122|201)/.test(p) ? "ncr" : "rest") : "";
+  const grams = l => { if (l.b) return GS.b[l.b].g || 0; const p = GS.p[l.s]; return (p.v.find(x => x[0] === l.v) || p.v[p.d])[2]; };
+  const setZone = z => { if (!z) return; zone = z; store.set(ZK, z); render(); };
   const save = () => store.set(CK, JSON.stringify(cart));
   const lineInfo = l => {
     if (l.b) { const b = GS.b[l.b]; return { name: b.n, sub: b.items.join(" · "), sku: b.sku || "", unit: b.price, img: b.img, key: "b:" + l.b }; }
@@ -100,23 +104,27 @@
   const totals = () => {
     const sub = cart.reduce((t, l) => t + lineInfo(l).unit * l.q, 0);
     const off = cart.reduce((t, l) => t + Math.round(lineInfo(l).unit * GS.cfg.offer / 100) * l.q, 0), after = sub - off;
-    const ship = cart.length && after < GS.cfg.free ? GS.cfg.ship : 0;
-    return { sub, off, after, ship, total: after + ship, n: cart.reduce((t, l) => t + l.q, 0) };
+    const kg = cart.reduce((t, l) => t + grams(l) * l.q, 0) / 1000;
+    const ship = !cart.length ? 0 : zone === "ncr" ? (after < GS.cfg.free ? GS.cfg.ship : 0) : kg > GS.cfg.max ? null : GS.cfg.rest;
+    return { sub, off, after, ship, kg, total: after + (ship || 0), n: cart.reduce((t, l) => t + l.q, 0) };
   };
-  const sumHTML = t => `<div><span>Items (${t.n})</span><span>${rs(t.sub)}</span></div><div class="off"><span>Launch offer −${GS.cfg.offer}%</span><span>−${rs(t.off)}</span></div><div><span>Delivery</span><span>${t.ship ? rs(t.ship) : "Free"}</span></div><div class="tot"><span>Total</span><span>${rs(t.total)}</span></div>`;
+  const zname = () => zone === "ncr" ? "Delhi NCR" : "Rest of India";
+  const shipTxt = t => t.ship === null ? "We confirm on WhatsApp" : t.ship ? rs(t.ship) : "Free";
+  const sumHTML = t => `<div><span>Items (${t.n})</span><span>${rs(t.sub)}</span></div><div class="off"><span>Launch offer −${GS.cfg.offer}%</span><span>−${rs(t.off)}</span></div><div><span>Delivery · ${zname()}</span><span>${shipTxt(t)}</span></div><div class="tot"><span>${t.ship === null ? "Total before delivery" : "Total"}</span><span>${rs(t.total)}</span></div>`;
   const saleOf = m => m - Math.round(m * GS.cfg.offer / 100);
   const lineHTML = (l, i, edit = true) => { const x = lineInfo(l); return `<div class="line"><img src="${x.img}" alt="${esc(x.name + " — " + x.sub)}"><div><b>${esc(x.name)}</b><small>${esc(x.sub)}</small><small class="sk">${x.sku ? "SKU " + esc(x.sku) + " · " : ""}${rs(saleOf(x.unit))} each <s>${rs(x.unit)}</s></small>${edit ? `<div class="lq"><button type="button" data-lq="${i}" data-d="-1" aria-label="One less">−</button><span>${l.q}</span><button type="button" data-lq="${i}" data-d="1" aria-label="One more">+</button></div>` : `<small>Qty ${l.q}</small>`}</div><div class="lp">${rs(x.unit * l.q)}${edit ? `<button type="button" class="rm" data-rm="${i}">Remove</button>` : ""}</div></div>`; };
   const cartEl = $(".cart"), linesEl = $("[data-lines]"), sumEl = $("[data-sum]");
   const render = () => {
     const t = totals();
+    $$("[data-zonebox]").forEach(z => { z.hidden = !cart.length; $$("[data-zone]", z).forEach(b => b.setAttribute("aria-pressed", b.dataset.zone === zone)); });
     $$("[data-cnt]").forEach(c => { c.textContent = t.n; c.hidden = !t.n; });
     $$(".bag").forEach(b => b.setAttribute("aria-label", `Open bag, ${t.n} item${t.n === 1 ? "" : "s"}`));
     if (linesEl) {
       linesEl.innerHTML = cart.length ? cart.map((l, i) => lineHTML(l, i)).join("") : `<div class="empty"><p class="et">Your bag is empty</p><p>Begin with Gur Cubes — our everyday gur in a clear jar.</p><a class="btn" href="shop.html">Shop jaggery</a></div>`;
       sumEl.innerHTML = cart.length ? sumHTML(t) : "";
       const left = GS.cfg.free - t.after;
-      $("[data-free-msg]").textContent = !cart.length ? `Free delivery on orders of ${rs(GS.cfg.free)} or more` : left > 0 ? `Add ${rs(left)} more for free delivery` : "You have free delivery";
-      $("[data-free-bar]").style.width = Math.min(100, t.after / GS.cfg.free * 100) + "%";
+      $("[data-free-msg]").textContent = !cart.length ? `Free delivery in Delhi NCR from ${rs(GS.cfg.free)}` : zone === "rest" ? (t.kg > GS.cfg.max ? `Over ${GS.cfg.max} kg: we confirm the delivery charge on WhatsApp` : `Rest of India: ${rs(GS.cfg.rest)} an order, up to ${GS.cfg.max} kg`) : left > 0 ? `Add ${rs(left)} more for free delivery in Delhi NCR` : "You have free delivery in Delhi NCR";
+      $("[data-free-bar]").style.width = Math.min(100, t.after / GS.cfg.free * 100) + "%"; $("[data-free-bar]").parentElement.hidden = zone === "rest" && cart.length > 0;
       $("[data-checkout]").hidden = !cart.length;
     }
     renderCheckout();
@@ -200,7 +208,7 @@
         if (ci) { ci.src = sb.dataset.img; ci.alt = ci.alt.split(" — ")[0] + " — " + desc; const w = $("[data-wt]", card); if (w) w.textContent = desc; }
         if (box.closest(".pp .info")) {
           const gmain = $(".pp [data-gal]"); const m0 = gmain && $(':scope>img[data-i="0"]', gmain), t0 = $('.pp .thumbs [data-i="0"] img');
-          if (m0) { m0.src = sb.dataset.img; m0.alt = m0.alt.split(" — ")[0] + " — " + desc; }
+          if (m0) { m0.removeAttribute("srcset"); m0.src = sb.dataset.img; m0.alt = m0.alt.split(" — ")[0] + " — " + desc; }
           if (t0) t0.src = sb.dataset.img;
           if (gmain && gmain._go) gmain._go(0);
           $$("[data-shown]").forEach(el => el.textContent = "Shown: " + desc);
@@ -222,7 +230,9 @@
     cl.innerHTML = cart.length ? cart.map((l, i) => lineHTML(l, i, false)).join("") : '<p class="note">Your bag is empty — <a class="tl" href="shop.html">visit the shop</a>.</p>';
     $("[data-cosum]").innerHTML = cart.length ? sumHTML(t) : "";
   }
+  document.addEventListener("click", e => { const z = e.target.closest("[data-zone]"); if (z) setZone(z.dataset.zone); });
   const co = $("#coform");
+  if (co) { const pi = $("[name=pin]", co); if (pi) { pi.addEventListener("input", () => { const p = pi.value.trim(), z = pinZone(p); setZone(z); const st = $("[name=st]", co), n = { 110: "Delhi", 121: "Haryana", 122: "Haryana", 201: "Uttar Pradesh" }[p.slice(0, 3)]; if (z && n && st && [...(st.options || [])].some(o => o.value === n || o.text === n)) st.value = n; }); } }
   if (co) {
     const box = co.parentElement, done = $(".done", box);
     co.addEventListener("submit", e => {
@@ -236,9 +246,9 @@
       if (!$("[name=ok]", co).checked) { er.textContent = "Please tick the box so we may contact you about this order."; return; }
       er.textContent = "";
       const d = new Date(), id = "GS-" + String(d.getFullYear()).slice(2) + String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0") + "-" + Math.random().toString(36).slice(2, 6).toUpperCase();
-      const t = totals(), pay = ($("[name=pay]:checked", co) || {}).value || "UPI payment link";
+      setZone(pinZone(v("pin"))); const t = totals(), pay = ($("[name=pay]:checked", co) || {}).value || "UPI payment link";
       const lines = [`Gursona pre-booking ${id} (no payment — please message me when orders open)`, "", ...cart.map(l => { const x = lineInfo(l); return `• ${x.name} — ${x.sub}${x.sku ? " [" + x.sku + "]" : ""} × ${l.q} = ${rs(x.unit * l.q)} (MRP)`; }), "",
-        `Items: ${rs(t.sub)}`, `Launch offer −${GS.cfg.offer}%: −${rs(t.off)}`, `Delivery: ${t.ship ? rs(t.ship) : "Free"}`, `Total: ${rs(t.total)}`, "",
+        `Items: ${rs(t.sub)}`, `Launch offer −${GS.cfg.offer}%: −${rs(t.off)}`, `Delivery (${zname()}): ${t.ship === null ? "to be confirmed" : shipTxt(t)}`, `${t.ship === null ? "Total before delivery" : "Total"}: ${rs(t.total)}`, "",
         `Name: ${v("nm")}`, `WhatsApp: ${v("ph")}`, ...(v("em") ? [`Email: ${v("em")}`] : []), `Address: ${v("ad")}, ${v("ct")}, ${v("st")} ${v("pin")}`, ...(v("ms") ? [`Note: ${v("ms")}`] : [])];
       const text = lines.join("\n"), body = encodeURIComponent(text), subj = encodeURIComponent(`Gursona pre-booking ${id}`);
       $("pre", done).textContent = text;
@@ -355,8 +365,8 @@
     th.forEach((t, j) => t.addEventListener("click", () => go(j))); gm._go = go;
     gm.addEventListener("keydown", e => { if (e.key === "ArrowLeft") go(gi - 1); if (e.key === "ArrowRight") go(gi + 1); });
     let x0 = null; gm.addEventListener("pointerdown", e => { if (!e.target.closest("button")) x0 = e.clientX; });
-    gm.addEventListener("pointerup", e => { if (x0 === null) return; const dx = e.clientX - x0; x0 = null; if (Math.abs(dx) > 40) go(gi + (dx < 0 ? 1 : -1)); else if (!e.target.closest("button")) lbOpen(imgs.map(im => ({ src: im.src, alt: im.alt })), gi); });
-    $(".gz", gm).addEventListener("click", () => lbOpen(imgs.map(im => ({ src: im.src, alt: im.alt })), gi));
+    gm.addEventListener("pointerup", e => { if (x0 === null) return; const dx = e.clientX - x0; x0 = null; if (Math.abs(dx) > 40) go(gi + (dx < 0 ? 1 : -1)); else if (!e.target.closest("button")) lbOpen(imgs.map(im => ({ src: im.dataset.full || im.currentSrc || im.src, alt: im.alt })), gi); });
+    $(".gz", gm).addEventListener("click", () => lbOpen(imgs.map(im => ({ src: im.dataset.full || im.currentSrc || im.src, alt: im.alt })), gi));
   }
 
   // lot look-up opens with the first labelled packs (no example results are shown before then)
